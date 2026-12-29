@@ -1,7 +1,11 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import type { Miembro } from '../types'
-import { formatearFecha, nombreCompleto, nombresCompletos, normalizar, personasDe } from '../lib/text'
+import { formatearFecha, gruposNombreRepetido, nombreCompleto, nombresCompletos, normalizar, personasDe } from '../lib/text'
 import { IconoBuscar, IconoEditar, IconoEliminar, IconoPdf, IconoUsuarios } from './Icons'
+
+/** Fondo de cada grupo de nombre repetido; clases completas para que Tailwind las detecte. */
+const FONDOS_GRUPO = ['bg-amber-100/70', 'bg-sky-100/70', 'bg-rose-100/70', 'bg-emerald-100/70', 'bg-violet-100/70', 'bg-orange-100/70']
+const fondoGrupo = (grupo?: number) => (grupo === undefined ? '' : FONDOS_GRUPO[grupo % FONDOS_GRUPO.length])
 
 interface Props {
   miembros: Miembro[]
@@ -14,6 +18,7 @@ interface Props {
 
 export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEliminar, onExportar }: Props) {
   const [busqueda, setBusqueda] = useState('')
+  const [verRepetidos, setVerRepetidos] = useState(false)
   const consulta = useDeferredValue(normalizar(busqueda))
 
   // Índice de búsqueda precalculado: se recalcula solo cuando cambian los datos.
@@ -27,18 +32,26 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
     [miembros],
   )
 
+  const grupos = useMemo(() => gruposNombreRepetido(miembros), [miembros])
+  // Al corregir el último repetido se vuelve sola a la lista completa.
+  const soloRepetidos = verRepetidos && grupos.size > 0
+
   const filas = useMemo(() => {
-    if (!consulta) return indexados
+    // Solo repetidos: cada nombre con sus filas juntas, para compararlas.
+    const base = soloRepetidos
+      ? indexados.filter((f) => grupos.has(f.m.id)).sort((a, b) => grupos.get(a.m.id)! - grupos.get(b.m.id)!)
+      : indexados
+    if (!consulta) return base
     const palabras = consulta.split(' ')
-    return indexados.filter((f) => palabras.every((p) => f.texto.includes(p)))
-  }, [indexados, consulta])
+    return base.filter((f) => palabras.every((p) => f.texto.includes(p)))
+  }, [indexados, consulta, grupos, soloRepetidos])
 
   return (
     <section className="tarjeta anim-fade-up overflow-hidden" style={{ animationDelay: '80ms' }}>
       <div className="flex flex-col gap-3 border-b border-stone-200/80 p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold text-stone-900">Miembros registrados</h2>
-          <p className="text-sm text-stone-500">En orden de registro</p>
+          <p className="text-sm text-stone-500">{soloRepetidos ? 'Solo nombres repetidos, juntos para comparar' : 'En orden de registro'}</p>
         </div>
         <div className="flex gap-2">
           <label className="relative flex-1 sm:w-64 sm:flex-none">
@@ -65,6 +78,22 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
         </div>
       </div>
 
+      {!cargando && grupos.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-stone-200/80 px-4 py-3 sm:px-5">
+          <p className="text-sm text-stone-600">
+            <strong className="font-semibold text-stone-900">{grupos.size} filas</strong> tienen un nombre repetido.{soloRepetidos ? ' Cada nombre va junto y con su color.' : ' Usa el botón para verlas juntas y compararlas.'}
+          </p>
+          <button
+            type="button"
+            aria-pressed={soloRepetidos}
+            onClick={() => setVerRepetidos(!soloRepetidos)}
+            className="boton boton-secundario py-2 aria-pressed:bg-green-50 aria-pressed:text-green-800 aria-pressed:ring-green-700"
+          >
+            Ver solo repetidos
+          </button>
+        </div>
+      )}
+
       {cargando ? (
         <Esqueleto />
       ) : filas.length === 0 ? (
@@ -89,7 +118,7 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {filas.map(({ m, numero }) => (
-                  <Fila key={m.id} m={m} numero={numero} resaltado={m.id === resaltadoId} onEditar={onEditar} onEliminar={onEliminar} />
+                  <Fila key={m.id} m={m} numero={numero} grupo={grupos.get(m.id)} resaltado={m.id === resaltadoId} onEditar={onEditar} onEliminar={onEliminar} />
                 ))}
               </tbody>
             </table>
@@ -98,12 +127,13 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
           {/* Celular / tablet */}
           <ul className="divide-y divide-stone-100 md:hidden">
             {filas.map(({ m, numero }) => (
-              <li key={m.id} className={`anim-fila flex gap-3 p-4 ${m.id === resaltadoId ? 'resaltado' : ''}`}>
+              <li key={m.id} className={`anim-fila flex gap-3 p-4 ${fondoGrupo(grupos.get(m.id))} ${m.id === resaltadoId ? 'resaltado' : ''}`}>
                 <span className="w-6 pt-0.5 text-right text-xs text-stone-400 tabular-nums">{numero}</span>
                 <div className="min-w-0 flex-1">
                   {personasDe(m).map((p, i) => (
                     <p key={i} className="font-semibold text-stone-900">{nombreCompleto(p)}</p>
                   ))}
+                  {grupos.has(m.id) && <EtiquetaRepetido />}
                   <p className="mt-0.5 truncate text-sm text-stone-500">{m.domicilio || <span className="text-stone-300">Sin domicilio</span>}</p>
                   {m.telefono && <a href={`tel:${m.telefono.replace(/[^\d+]/g, '')}`} className="mt-0.5 block text-sm text-green-700 tabular-nums">{m.telefono}</a>}
                   {m.numero_tomas != null ? (
@@ -121,7 +151,7 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
 
       {!cargando && miembros.length > 0 && (
         <p className="border-t border-stone-100 px-5 py-3 text-xs text-stone-500">
-          {consulta ? `${filas.length} de ${miembros.length} registros` : `${miembros.length} registros`}
+          {consulta || soloRepetidos ? `${filas.length} de ${miembros.length} registros` : `${miembros.length} registros`}
         </p>
       )}
     </section>
@@ -131,20 +161,22 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
 interface FilaProps {
   m: Miembro
   numero: number
+  /** Grupo de nombre repetido, si lo hay. */
+  grupo?: number
   resaltado: boolean
   onEditar: (m: Miembro) => void
   onEliminar: (m: Miembro) => void
 }
 
 // memo: al escribir en el buscador o guardar un registro no se vuelven a pintar todas las filas.
-const Fila = memo(function Fila({ m, numero, resaltado, onEditar, onEliminar }: FilaProps) {
+const Fila = memo(function Fila({ m, numero, grupo, resaltado, onEditar, onEliminar }: FilaProps) {
   const personas = personasDe(m)
   // Con varias personas, cada una ocupa una sola línea para que nombre y apellidos queden alineados.
   const linea = personas.length > 1 ? 'whitespace-nowrap leading-6' : ''
   return (
-    <tr className={`anim-fila group transition-colors hover:bg-green-50/50 ${resaltado ? 'resaltado' : ''}`}>
+    <tr className={`anim-fila group transition-colors ${fondoGrupo(grupo) || 'hover:bg-green-50/50'} ${resaltado ? 'resaltado' : ''}`}>
       <td className="py-3 pr-2 pl-5 text-right text-stone-400 tabular-nums">{numero}</td>
-      <td className="px-2.5 py-3 font-medium text-stone-900">{personas.map((p, i) => <div key={i} className={linea}>{p.nombre}</div>)}</td>
+      <td className="px-2.5 py-3 font-medium text-stone-900">{personas.map((p, i) => <div key={i} className={linea}>{p.nombre}</div>)}{grupo !== undefined && <EtiquetaRepetido />}</td>
       <td className="px-2.5 py-3 text-stone-700">{personas.map((p, i) => <div key={i} className={linea}>{p.apellido_paterno}</div>)}</td>
       <td className="px-2.5 py-3 text-stone-700">{personas.map((p, i) => <div key={i} className={linea}>{p.apellido_materno || <span className="text-stone-300">—</span>}</div>)}</td>
       <td className="max-w-56 truncate px-3 py-3 text-stone-600" title={m.domicilio ?? ''}>{m.domicilio || <span className="text-stone-300">—</span>}</td>
@@ -160,7 +192,12 @@ const Fila = memo(function Fila({ m, numero, resaltado, onEditar, onEliminar }: 
   )
 })
 
-function Acciones({ m, onEditar, onEliminar }: Omit<FilaProps, 'numero' | 'resaltado'>) {
+/** El color no basta por sí solo: también se dice con texto. */
+function EtiquetaRepetido() {
+  return <span className="block text-xs font-medium whitespace-nowrap text-stone-600">Nombre repetido</span>
+}
+
+function Acciones({ m, onEditar, onEliminar }: Omit<FilaProps, 'numero' | 'grupo' | 'resaltado'>) {
   return (
     <div className="flex justify-end gap-1 md:opacity-70 md:transition-opacity md:group-hover:opacity-100">
       <button type="button" onClick={() => onEditar(m)} className="boton-icono hover:bg-green-100 hover:text-green-800" aria-label={`Editar a ${nombresCompletos(m)}`} title="Editar">

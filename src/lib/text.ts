@@ -66,6 +66,40 @@ export function gruposDomicilioRepetido(lista: Pick<Miembro, 'id' | 'domicilio'>
   return grupos
 }
 
+/**
+ * Agrupa las filas donde aparece la misma persona (nombre completo, sin acentos ni mayúsculas),
+ * sea la primera del renglón o no. Devuelve id de miembro → número de grupo (0, 1, 2…).
+ * Si un renglón comparte personas con varios, todos quedan en el mismo grupo.
+ */
+export function gruposNombreRepetido(lista: Miembro[]): Map<number, number> {
+  const porClave = new Map<string, Miembro[]>()
+  for (const m of lista) {
+    for (const k of new Set(personasDe(m).map(clavePersona))) {
+      porClave.set(k, [...(porClave.get(k) ?? []), m])
+    }
+  }
+  const grupos = new Map<number, number>()
+  let g = 0
+  for (const inicial of lista) {
+    if (grupos.has(inicial.id)) continue
+    const pendientes = [inicial]
+    const grupo = new Set<number>([inicial.id])
+    for (const m of pendientes) {
+      for (const p of personasDe(m)) {
+        for (const otro of porClave.get(clavePersona(p)) ?? []) {
+          if (grupo.has(otro.id)) continue
+          grupo.add(otro.id)
+          pendientes.push(otro)
+        }
+      }
+    }
+    if (grupo.size < 2) continue
+    grupo.forEach((id) => grupos.set(id, g))
+    g++
+  }
+  return grupos
+}
+
 const collator = new Intl.Collator('es', { sensitivity: 'base' })
 
 /** Orden de desempate para cada campo principal. */
