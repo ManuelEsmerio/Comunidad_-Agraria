@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import type { Miembro } from '../types'
-import { formatearFecha, normalizar } from '../lib/text'
+import { formatearFecha, nombreCompleto, nombresCompletos, normalizar, personasDe } from '../lib/text'
 import { IconoBuscar, IconoEditar, IconoEliminar, IconoPdf, IconoUsuarios } from './Icons'
 
 interface Props {
@@ -22,7 +22,7 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
       miembros.map((m, i) => ({
         m,
         numero: i + 1,
-        texto: normalizar(`${m.nombre} ${m.apellido_paterno} ${m.apellido_materno} ${m.domicilio ?? ''}`) + ' ' + (m.telefono ?? '').replace(/\D/g, ''),
+        texto: normalizar(`${nombresCompletos(m)} ${m.domicilio ?? ''}`) + ' ' + (m.telefono ?? '').replace(/\D/g, ''),
       })),
     [miembros],
   )
@@ -101,9 +101,9 @@ export function MiembrosTabla({ miembros, cargando, resaltadoId, onEditar, onEli
               <li key={m.id} className={`anim-fila flex gap-3 p-4 ${m.id === resaltadoId ? 'resaltado' : ''}`}>
                 <span className="w-6 pt-0.5 text-right text-xs text-stone-400 tabular-nums">{numero}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-stone-900">
-                    {m.nombre} {m.apellido_paterno} {m.apellido_materno}
-                  </p>
+                  {personasDe(m).map((p, i) => (
+                    <p key={i} className="font-semibold text-stone-900">{nombreCompleto(p)}</p>
+                  ))}
                   <p className="mt-0.5 truncate text-sm text-stone-500">{m.domicilio || <span className="text-stone-300">Sin domicilio</span>}</p>
                   {m.telefono && <a href={`tel:${m.telefono.replace(/[^\d+]/g, '')}`} className="mt-0.5 block text-sm text-green-700 tabular-nums">{m.telefono}</a>}
                   {m.numero_tomas != null ? (
@@ -138,12 +138,15 @@ interface FilaProps {
 
 // memo: al escribir en el buscador o guardar un registro no se vuelven a pintar todas las filas.
 const Fila = memo(function Fila({ m, numero, resaltado, onEditar, onEliminar }: FilaProps) {
+  const personas = personasDe(m)
+  // Con varias personas, cada una ocupa una sola línea para que nombre y apellidos queden alineados.
+  const linea = personas.length > 1 ? 'whitespace-nowrap leading-6' : ''
   return (
     <tr className={`anim-fila group transition-colors hover:bg-green-50/50 ${resaltado ? 'resaltado' : ''}`}>
       <td className="py-3 pr-2 pl-5 text-right text-stone-400 tabular-nums">{numero}</td>
-      <td className="px-2.5 py-3 font-medium text-stone-900">{m.nombre}</td>
-      <td className="px-2.5 py-3 text-stone-700">{m.apellido_paterno}</td>
-      <td className="px-2.5 py-3 text-stone-700">{m.apellido_materno || <span className="text-stone-300">—</span>}</td>
+      <td className="px-2.5 py-3 font-medium text-stone-900">{personas.map((p, i) => <div key={i} className={linea}>{p.nombre}</div>)}</td>
+      <td className="px-2.5 py-3 text-stone-700">{personas.map((p, i) => <div key={i} className={linea}>{p.apellido_paterno}</div>)}</td>
+      <td className="px-2.5 py-3 text-stone-700">{personas.map((p, i) => <div key={i} className={linea}>{p.apellido_materno || <span className="text-stone-300">—</span>}</div>)}</td>
       <td className="max-w-56 truncate px-3 py-3 text-stone-600" title={m.domicilio ?? ''}>{m.domicilio || <span className="text-stone-300">—</span>}</td>
       <td className="px-2.5 py-3 whitespace-nowrap text-stone-600 tabular-nums">{m.telefono || <span className="text-stone-300">—</span>}</td>
       <td className="px-2.5 py-3 text-center">
@@ -160,10 +163,10 @@ const Fila = memo(function Fila({ m, numero, resaltado, onEditar, onEliminar }: 
 function Acciones({ m, onEditar, onEliminar }: Omit<FilaProps, 'numero' | 'resaltado'>) {
   return (
     <div className="flex justify-end gap-1 md:opacity-70 md:transition-opacity md:group-hover:opacity-100">
-      <button type="button" onClick={() => onEditar(m)} className="boton-icono hover:bg-green-100 hover:text-green-800" aria-label={`Editar a ${m.nombre}`} title="Editar">
+      <button type="button" onClick={() => onEditar(m)} className="boton-icono hover:bg-green-100 hover:text-green-800" aria-label={`Editar a ${nombresCompletos(m)}`} title="Editar">
         <IconoEditar width={18} height={18} />
       </button>
-      <button type="button" onClick={() => onEliminar(m)} className="boton-icono hover:bg-red-50 hover:text-red-600" aria-label={`Eliminar a ${m.nombre}`} title="Eliminar">
+      <button type="button" onClick={() => onEliminar(m)} className="boton-icono hover:bg-red-50 hover:text-red-600" aria-label={`Eliminar a ${nombresCompletos(m)}`} title="Eliminar">
         <IconoEliminar width={18} height={18} />
       </button>
     </div>

@@ -5,6 +5,8 @@ create table if not exists public.miembros (
   nombre           text not null check (char_length(trim(nombre)) > 0),
   apellido_paterno text not null check (char_length(trim(apellido_paterno)) > 0),
   apellido_materno text not null default '',
+  otras_personas   jsonb not null default '[]'::jsonb
+                   constraint miembros_otras_personas_check check (jsonb_typeof(otras_personas) = 'array'), -- demás personas del mismo renglón
   domicilio        text,
   telefono         text,
   numero_tomas     integer check (numero_tomas is null or numero_tomas >= 1), -- NULL = toma pagada por la primera fila del mismo nombre

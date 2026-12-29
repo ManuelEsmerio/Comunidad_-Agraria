@@ -1,4 +1,4 @@
-import type { CampoOrden, Miembro } from '../types'
+import type { CampoOrden, Miembro, Persona } from '../types'
 
 /** Minúsculas y sin acentos, para búsquedas tolerantes. */
 export function normalizar(texto: string): string {
@@ -10,8 +10,33 @@ export function limpiar(texto: string): string {
   return texto.replace(/\s+/g, ' ').trim()
 }
 
-export function nombreCompleto(m: Pick<Miembro, 'nombre' | 'apellido_paterno' | 'apellido_materno'>) {
-  return limpiar(`${m.nombre} ${m.apellido_paterno} ${m.apellido_materno}`)
+export function nombreCompleto(p: Persona) {
+  return limpiar(`${p.nombre} ${p.apellido_paterno} ${p.apellido_materno}`)
+}
+
+type Renglon = Persona & Pick<Miembro, 'otras_personas'>
+
+/** Todas las personas del renglón; la primera es la que da el orden alfabético. */
+export function personasDe(m: Renglon): Persona[] {
+  const { nombre, apellido_paterno, apellido_materno } = m
+  // `?? []`: registros leídos antes de ejecutar la migración 004.
+  return [{ nombre, apellido_paterno, apellido_materno }, ...(m.otras_personas ?? [])]
+}
+
+export const SEPARADOR_PERSONAS = ' / '
+
+export const nombresCompletos = (m: Renglon) => personasDe(m).map(nombreCompleto).join(SEPARADOR_PERSONAS)
+
+/** Clave para comparar personas: nombre completo sin acentos ni mayúsculas. */
+export const clavePersona = (p: Persona) => normalizar(nombreCompleto(p))
+
+/** Nuevo valor de `otras_personas` al sumar `nuevas` al renglón, sin repetir a quien ya está. */
+export function agregarPersonas(m: Renglon, nuevas: Persona[]): Persona[] {
+  const todas = personasDe(m)
+  for (const p of nuevas) {
+    if (!todas.some((q) => clavePersona(q) === clavePersona(p))) todas.push(p)
+  }
+  return todas.slice(1)
 }
 
 /** Clave para comparar domicilios: sin acentos, mayúsculas ni espacios. */

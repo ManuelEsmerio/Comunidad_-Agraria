@@ -8,6 +8,7 @@ Registro de miembros (nombre, apellidos, domicilio y número de tomas) compartid
 
 1. Crea un proyecto gratis en [supabase.com](https://supabase.com).
 2. En **SQL Editor**, pega y ejecuta `supabase/schema.sql`.
+   Si la base ya existía, ejecuta solo los archivos nuevos de `supabase/migrations/` antes de publicar la versión que los usa.
 3. En **Authentication → Users → Add user**, crea las cuentas del comité (correo + contraseña).
    En **Authentication → Sign In / Providers**, desactiva *Allow new users to sign up* para que nadie más pueda registrarse.
 4. Copia `.env.example` a `.env` y pon la URL y la clave *anon* (Project Settings → API).

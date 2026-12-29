@@ -1,6 +1,6 @@
 import type { jsPDF } from 'jspdf'
-import type { CampoOrden, Miembro } from '../types'
-import { gruposDomicilioRepetido, ordenarAlfabeticamente } from './text'
+import type { CampoOrden, Miembro, Persona } from '../types'
+import { gruposDomicilioRepetido, ordenarAlfabeticamente, personasDe, SEPARADOR_PERSONAS } from './text.ts'
 
 /** Colores suaves alternados para distinguir cada grupo de domicilio repetido. */
 const COLORES_GRUPO: [number, number, number][] = [
@@ -42,8 +42,7 @@ const MARGEN_MIN = 8 // mm a cada lado de la hoja
 const ANCHOS_BASE = [16, 17, 76, 70, 30, ...MESES.map(() => 8.8)]
 const TAM_MES = 6.5
 
-/** Nombre completo en el orden del criterio elegido, para que la lista se lea ordenada. */
-function nombreSegun(m: Miembro, campo: CampoOrden) {
+function nombrePersona(m: Persona, campo: CampoOrden) {
   const partes =
     campo === 'nombre'
       ? [m.nombre, m.apellido_paterno, m.apellido_materno]
@@ -52,6 +51,10 @@ function nombreSegun(m: Miembro, campo: CampoOrden) {
         : [m.apellido_materno, m.apellido_paterno, m.nombre]
   return partes.filter(Boolean).join(' ')
 }
+
+/** Nombres del renglón en el orden del criterio elegido, para que la lista se lea ordenada. */
+export const nombreSegun = (m: Miembro, campo: CampoOrden) =>
+  personasDe(m).map((p) => nombrePersona(p, campo)).join(SEPARADOR_PERSONAS)
 
 function limitar(v: number | undefined, k: keyof TamanosPdf) {
   const { min, max } = LIMITES_TAMANO[k]
