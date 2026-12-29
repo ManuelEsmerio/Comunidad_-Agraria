@@ -19,9 +19,22 @@ export interface TamanosPdf {
   pagina: number
 }
 
-export const TAMANOS_DEFECTO: TamanosPdf = { titulo: 18, tabla: 9, pagina: 8 }
+export const TAMANOS_DEFECTO: TamanosPdf = { titulo: 22, tabla: 12.5, pagina: 8 }
 
-/** Límites de cada tamaño: fuera de ellos la tabla ya no cabe bien en la hoja oficio. */
+export type Hoja = 'carta' | 'oficio' | 'legal' | 'doble-carta'
+
+/** Hojas disponibles, siempre en horizontal para que quepan los 12 meses. Medidas en mm (ancho × alto). */
+export const HOJAS: Record<Hoja, { label: string; medidas: string; mm: [number, number] }> = {
+  carta: { label: 'Carta', medidas: '27.9 × 21.6 cm', mm: [279.4, 215.9] },
+  oficio: { label: 'Oficio mexicano', medidas: '34 × 21.6 cm', mm: [340, 215.9] },
+  legal: { label: 'Oficio (legal)', medidas: '35.6 × 21.6 cm', mm: [355.6, 215.9] },
+  'doble-carta': { label: 'Doble carta', medidas: '43.2 × 27.9 cm', mm: [431.8, 279.4] },
+}
+
+/** La del padrón original. */
+export const HOJA_DEFECTO: Hoja = 'legal'
+
+/** Límites de cada tamaño: fuera de ellos la tabla ya no cabe bien en la hoja. */
 export const LIMITES_TAMANO: Record<keyof TamanosPdf, { min: number; max: number }> = {
   titulo: { min: 14, max: 32 },
   tabla: { min: 7, max: 14 },
@@ -32,6 +45,7 @@ export interface OpcionesPdf {
   /** Pinta las filas que comparten un domicilio con número. */
   resaltarDomicilios?: boolean
   tamanos?: Partial<TamanosPdf>
+  hoja?: Hoja
 }
 
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
@@ -41,6 +55,8 @@ const MARGEN_MIN = 8 // mm a cada lado de la hoja
 /** Anchos (mm) del padrón original: No. | TOMAS | NOMBRE | DOMICILIO | TELEFONO | 12 meses. */
 const ANCHOS_BASE = [16, 17, 76, 70, 30, ...MESES.map(() => 8.8)]
 const TAM_MES = 6.5
+/** Ancho mínimo (mm) de NOMBRE y DOMICILIO en hojas angostas. */
+const MIN_FLEXIBLE = 40
 
 function nombrePersona(m: Persona, campo: CampoOrden) {
   const partes =
@@ -90,11 +106,16 @@ function calcularAnchos(doc: jsPDF, cabecera: string[], filas: string[][], tam: 
   const pedido = flexibles.reduce((s, i) => s + necesario[i], 0)
   if (pedido <= presupuesto) return necesario
 
+  // Hoja angosta: solo se estrechan NOMBRE y DOMICILIO, para no partir teléfonos ni números.
+  const sumaBase = flexibles.reduce((s, i) => s + ANCHOS_BASE[i], 0)
+  if (presupuesto < sumaBase && presupuesto >= MIN_FLEXIBLE * flexibles.length) {
+    return necesario.map((w, i) => (flexibles.includes(i) ? (presupuesto * ANCHOS_BASE[i]) / sumaBase : w))
+  }
+
   // Falta espacio: cada columna flexible conserva su ancho base y el sobrante se reparte
   // en proporción a lo que le falta a cada una.
   const anchos = [...necesario]
-  const base = flexibles.reduce((s, i) => s + ANCHOS_BASE[i], 0)
-  const extra = Math.max(0, presupuesto - base)
+  const extra = Math.max(0, presupuesto - sumaBase)
   const falta = flexibles.reduce((s, i) => s + (necesario[i] - ANCHOS_BASE[i]), 0)
   for (const i of flexibles) {
     const propio = necesario[i] - ANCHOS_BASE[i]
@@ -108,13 +129,13 @@ function calcularAnchos(doc: jsPDF, cabecera: string[], filas: string[][], tam: 
 export interface ResultadoPdf {
   doc: jsPDF
   paginas: number
-  /** Filas cuyo nombre o domicilio no cupo en una línea y se partió en dos. */
+  /** Filas cuyo nombre o domicilio no cupo en una sola línea. */
   filasPartidas: number
   nombreArchivo: string
 }
 
 /**
- * Padrón en el mismo formato que el original en papel: hoja oficio horizontal,
+ * Padrón en el mismo formato que el original en papel: hoja horizontal (oficio legal si no se elige otra),
  * columnas No. | No. TOMAS | NOMBRE | DOMICILIO | TELEFONO | casillas de meses.
  * jsPDF se carga bajo demanda para no aumentar la carga inicial de la página.
  */
@@ -133,7 +154,7 @@ export async function generarPdf(
   }
 
   const lista = ordenarAlfabeticamente(miembros, campo)
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'legal' }) // 355.6 × 215.9 mm
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: HOJAS[opciones.hoja ?? HOJA_DEFECTO].mm })
   const ancho = doc.internal.pageSize.getWidth()
   const disponible = ancho - MARGEN_MIN * 2
 
@@ -182,6 +203,7 @@ export async function generarPdf(
   autoTable(doc, {
     startY: yTitulo + 10,
     margin: { left: margen, right: margen, top: margenSup, bottom: 14 },
+    rowPageBreak: 'avoid', // una fila de varias líneas nunca se corta entre dos hojas
     showHead: 'firstPage', // encabezado de columnas solo en la primera hoja, como el original
     head: [cabecera],
     body: filas,

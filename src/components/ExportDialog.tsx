@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CampoOrden, Miembro } from '../types'
 import { CAMPOS_ORDEN } from '../types'
 import { gruposDomicilioRepetido } from '../lib/text'
-import { exportarPdf, generarPdf, LIMITES_TAMANO, TAMANOS_DEFECTO, type TamanosPdf } from '../lib/pdf'
+import { exportarPdf, generarPdf, HOJA_DEFECTO, HOJAS, LIMITES_TAMANO, TAMANOS_DEFECTO, type Hoja, type TamanosPdf } from '../lib/pdf'
 import { Modal } from './Modal'
 import { IconoPdf, Spinner } from './Icons'
 import { useToast } from './Toast'
@@ -13,7 +13,9 @@ interface Props {
   miembros: Miembro[]
 }
 
-const CLAVE_TAMANOS = 'padron-pdf-tamanos'
+// v2: al cambiar los tamaños por defecto se descartan los guardados con los anteriores.
+const CLAVE_TAMANOS = 'padron-pdf-tamanos-v2'
+const CLAVE_HOJA = 'padron-pdf-hoja'
 
 const ETIQUETAS_TAMANO: { clave: keyof TamanosPdf; label: string }[] = [
   { clave: 'titulo', label: 'Título' },
@@ -31,6 +33,11 @@ function tamanosGuardados(): TamanosPdf {
   }
 }
 
+function hojaGuardada(): Hoja {
+  const h = localStorage.getItem(CLAVE_HOJA)
+  return h && Object.hasOwn(HOJAS, h) ? (h as Hoja) : HOJA_DEFECTO
+}
+
 interface Vista {
   url: string
   paginas: number
@@ -43,6 +50,7 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
   const [anio, setAnio] = useState(new Date().getFullYear())
   const [resaltar, setResaltar] = useState(false)
   const [tamanos, setTamanos] = useState<TamanosPdf>(tamanosGuardados)
+  const [hoja, setHoja] = useState<Hoja>(hojaGuardada)
   const [vista, setVista] = useState<Vista | null>(null)
   const [cargandoVista, setCargandoVista] = useState(false)
   const grupos = useMemo(() => gruposDomicilioRepetido(miembros), [miembros])
@@ -54,6 +62,10 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
     localStorage.setItem(CLAVE_TAMANOS, JSON.stringify(tamanos))
   }, [tamanos])
 
+  useEffect(() => {
+    localStorage.setItem(CLAVE_HOJA, hoja)
+  }, [hoja])
+
   // Vista previa: se genera el PDF real (con una pequeña espera para no regenerarlo en cada tecla).
   useEffect(() => {
     if (!abierto || miembros.length === 0 || !anioValido) return
@@ -62,7 +74,7 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
     setCargandoVista(true)
     const t = setTimeout(async () => {
       try {
-        const r = await generarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos })
+        const r = await generarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos, hoja })
         if (cancelado) return
         url = URL.createObjectURL(r.doc.output('blob'))
         setVista({ url, paginas: r.paginas, filasPartidas: r.filasPartidas })
@@ -77,12 +89,12 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
       clearTimeout(t)
       if (url) URL.revokeObjectURL(url)
     }
-  }, [abierto, miembros, campo, anio, anioValido, resaltar, tamanos])
+  }, [abierto, miembros, campo, anio, anioValido, resaltar, tamanos, hoja])
 
   const exportar = async () => {
     setGenerando(true)
     try {
-      await exportarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos })
+      await exportarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos, hoja })
       avisar('PDF descargado')
       onCerrar()
     } catch {
@@ -100,7 +112,7 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
       onCerrar={onCerrar}
       ancho="xl"
       titulo="Exportar padrón a PDF"
-      descripcion="Mismo formato que el padrón en papel: hoja oficio horizontal, en orden alfabético."
+      descripcion="Mismo formato que el padrón en papel: hoja horizontal, en orden alfabético."
     >
       <div className="grid gap-5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div>
@@ -136,6 +148,18 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
               min={2000}
               max={2100}
             />
+          </label>
+
+          <label className="mt-4 block rounded-xl border border-stone-200 px-4 py-3">
+            <span className="mb-2 block font-medium text-stone-800">Tamaño de hoja</span>
+            <select value={hoja} onChange={(e) => setHoja(e.target.value as Hoja)} className="campo">
+              {(Object.keys(HOJAS) as Hoja[]).map((h) => (
+                <option key={h} value={h}>
+                  {HOJAS[h].label} · {HOJAS[h].medidas}
+                </option>
+              ))}
+            </select>
+            <span className="mt-2 block text-xs text-stone-500">Al imprimir, elige este mismo tamaño en la impresora.</span>
           </label>
 
           <div className="mt-4 rounded-xl border border-stone-200 px-4 py-3">
@@ -228,9 +252,9 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
           </div>
           {vista && (
             <p className="mt-2 text-xs text-stone-500">
-              {vista.paginas} {vista.paginas === 1 ? 'hoja' : 'hojas'} oficio · todo cabe a lo ancho de la hoja
+              {vista.paginas} {vista.paginas === 1 ? 'hoja' : 'hojas'} · todo cabe a lo ancho de la hoja
               {vista.filasPartidas > 0 &&
-                ` · ${vista.filasPartidas} ${vista.filasPartidas === 1 ? 'fila usa' : 'filas usan'} dos líneas por nombre o domicilio largo`}
+                ` · ${vista.filasPartidas} ${vista.filasPartidas === 1 ? 'fila usa' : 'filas usan'} más de una línea por nombre o domicilio largo`}
             </p>
           )}
         </div>
