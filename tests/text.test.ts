@@ -57,3 +57,24 @@ test('gruposNombreRepetido revisa a todas las personas y une renglones encadenad
 test('una persona escrita dos veces en el mismo renglón no cuenta como fila repetida', () => {
   assert.equal(gruposNombreRepetido([fila(1, juan, [juan])]).size, 0)
 })
+
+test('por nombre: el segundo nombre se compara antes de los apellidos, como en el padrón en papel', () => {
+  const esperado = [
+    p('Johana', 'Valle', 'Rico'),
+    p('Jorge Abel', 'González', 'Olmos'),
+    p('Jorge Antonio', 'Rosas', 'Mora'),
+    p('Jorge', 'Calderón', 'Rosas'),
+    p('Jorge', 'Gamboa', 'Chávez'),
+    p('José Antonio', 'Silva', 'Paz'),
+    p('José', 'Contreras', 'Cruz'),
+    p('José de Jesús', 'Benítez', 'Luna'),
+    p('Jose Luis', 'Gómez', 'Luna'),
+    p('José Luis', 'Gómez', 'Soto'),
+  ].map((q, i) => fila(i + 1, q))
+  assert.deepEqual(ordenarAlfabeticamente([...esperado].reverse(), 'nombre').map((m) => m.id), esperado.map((m) => m.id))
+})
+
+test('mismo nombre: primero la fila que paga las tomas', () => {
+  const adicional = { ...fila(1, juan), numero_tomas: null }
+  assert.deepEqual(ordenarAlfabeticamente([adicional, fila(2, juan)], 'nombre').map((m) => m.id), [2, 1])
+})

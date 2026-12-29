@@ -102,18 +102,24 @@ export function gruposNombreRepetido(lista: Miembro[]): Map<number, number> {
 
 const collator = new Intl.Collator('es', { sensitivity: 'base' })
 
-/** Orden de desempate para cada campo principal. */
-const DESEMPATE: Record<CampoOrden, CampoOrden[]> = {
-  nombre: ['nombre', 'apellido_paterno', 'apellido_materno'],
-  apellido_paterno: ['apellido_paterno', 'apellido_materno', 'nombre'],
-  apellido_materno: ['apellido_materno', 'apellido_paterno', 'nombre'],
+/**
+ * Textos a comparar, en orden, para cada campo principal.
+ * Por nombre se compara el nombre completo de corrido, como en el padrón en papel:
+ * primer nombre, segundo nombre si lo hay, apellido paterno y materno
+ * ("Jorge Abel González" va antes que "Jorge Calderón").
+ */
+const CLAVES_ORDEN: Record<CampoOrden, (m: Miembro) => string[]> = {
+  nombre: (m) => [nombreCompleto(m)],
+  apellido_paterno: (m) => [m.apellido_paterno, m.apellido_materno, m.nombre],
+  apellido_materno: (m) => [m.apellido_materno, m.apellido_paterno, m.nombre],
 }
 
 export function ordenarAlfabeticamente(lista: Miembro[], campo: CampoOrden): Miembro[] {
-  const claves = DESEMPATE[campo]
+  const claves = new Map(lista.map((m) => [m, CLAVES_ORDEN[campo](m)]))
   return [...lista].sort((a, b) => {
-    for (const k of claves) {
-      const r = collator.compare(a[k], b[k])
+    const [ca, cb] = [claves.get(a)!, claves.get(b)!]
+    for (let i = 0; i < ca.length; i++) {
+      const r = collator.compare(ca[i], cb[i])
       if (r !== 0) return r
     }
     // Mismo nombre: primero la fila que paga las tomas, luego las adicionales.
