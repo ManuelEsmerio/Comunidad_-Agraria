@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CampoOrden, Miembro } from '../types'
 import { CAMPOS_ORDEN } from '../types'
 import { gruposDomicilioRepetido } from '../lib/text'
-import { exportarPdf, generarPdf, HOJA_DEFECTO, HOJAS, LIMITES_TAMANO, TAMANOS_DEFECTO, type Hoja, type TamanosPdf } from '../lib/pdf'
+import { exportarPdf, generarPdf, HOJA_DEFECTO, HOJAS, LIMITES_TAMANO, nombreArchivoPdf, nombreAutomatico, TAMANOS_DEFECTO, type Hoja, type TamanosPdf } from '../lib/pdf'
 import { Modal } from './Modal'
 import { IconoPdf, Spinner } from './Icons'
 import { useToast } from './Toast'
@@ -51,6 +51,7 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
   const [resaltar, setResaltar] = useState(false)
   const [tamanos, setTamanos] = useState<TamanosPdf>(tamanosGuardados)
   const [hoja, setHoja] = useState<Hoja>(hojaGuardada)
+  const [nombre, setNombre] = useState('')
   const [vista, setVista] = useState<Vista | null>(null)
   const [cargandoVista, setCargandoVista] = useState(false)
   const grupos = useMemo(() => gruposDomicilioRepetido(miembros), [miembros])
@@ -94,8 +95,9 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
   const exportar = async () => {
     setGenerando(true)
     try {
-      await exportarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos, hoja })
+      await exportarPdf(miembros, campo, anio, { resaltarDomicilios: resaltar, tamanos, hoja }, nombre)
       avisar('PDF descargado')
+      setNombre('')
       onCerrar()
     } catch {
       avisar('No se pudo generar el PDF', 'error')
@@ -260,19 +262,37 @@ export function ExportDialog({ abierto, onCerrar, miembros }: Props) {
         </div>
       </div>
 
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onCerrar} className="boton boton-secundario">
-          Cancelar
-        </button>
-        <button
-          type="button"
-          onClick={exportar}
-          disabled={generando || miembros.length === 0 || !anioValido}
-          className="boton boton-primario"
-        >
-          {generando ? <Spinner /> : <IconoPdf />}
-          {generando ? 'Generando…' : 'Descargar PDF'}
-        </button>
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <label className="block min-w-0 flex-1 sm:max-w-md">
+          <span className="mb-1.5 block text-sm font-medium text-stone-800">Nombre del archivo</span>
+          <input
+            type="text"
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder={nombreAutomatico(anio, campo)}
+            maxLength={100}
+            autoComplete="off"
+            spellCheck={false}
+            className="campo"
+          />
+          <span className="mt-1.5 block truncate text-xs text-stone-500">
+            Se descargará como: {nombreArchivoPdf(nombre, nombreAutomatico(anio, campo))}
+          </span>
+        </label>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:pb-6">
+          <button type="button" onClick={onCerrar} className="boton boton-secundario">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={exportar}
+            disabled={generando || miembros.length === 0 || !anioValido}
+            className="boton boton-primario"
+          >
+            {generando ? <Spinner /> : <IconoPdf />}
+            {generando ? 'Generando…' : 'Descargar PDF'}
+          </button>
+        </div>
       </div>
     </Modal>
   )

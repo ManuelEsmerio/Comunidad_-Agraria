@@ -1,6 +1,6 @@
 import type { jsPDF } from 'jspdf'
 import type { CampoOrden, Miembro, Persona } from '../types'
-import { gruposDomicilioRepetido, ordenarAlfabeticamente, personasDe, SEPARADOR_PERSONAS } from './text.ts'
+import { gruposDomicilioRepetido, limpiar, ordenarAlfabeticamente, personasDe, SEPARADOR_PERSONAS } from './text.ts'
 
 /** Colores suaves alternados para distinguir cada grupo de domicilio repetido. */
 const COLORES_GRUPO: [number, number, number][] = [
@@ -131,7 +131,6 @@ export interface ResultadoPdf {
   paginas: number
   /** Filas cuyo nombre o domicilio no cupo en una sola línea. */
   filasPartidas: number
-  nombreArchivo: string
 }
 
 /**
@@ -263,11 +262,29 @@ export async function generarPdf(
     doc,
     paginas: doc.getNumberOfPages(),
     filasPartidas,
-    nombreArchivo: `usuarios-agua-${anio}-${campo.replace('_', '-')}.pdf`,
   }
 }
 
-export async function exportarPdf(miembros: Miembro[], campo: CampoOrden, anio: number, opciones: OpcionesPdf = {}) {
-  const { doc, nombreArchivo } = await generarPdf(miembros, campo, anio, opciones)
-  doc.save(nombreArchivo)
+/** Nombre (sin .pdf) que se usa si no se escribe otro. */
+export const nombreAutomatico = (anio: number, campo: CampoOrden) => `usuarios-agua-${anio}-${campo.replace('_', '-')}`
+
+/** Nombre final de la descarga: sin caracteres que Windows o Mac no permiten y con una sola terminación .pdf. */
+export function nombreArchivoPdf(escrito: string, automatico: string) {
+  const limpio = limpiar(escrito)
+    .replace(/\.pdf$/i, '')
+    .replace(/[/\\:]/g, '-')
+    .replace(/[*?"<>|]/g, '')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+  return `${limpio || automatico}.pdf`
+}
+
+export async function exportarPdf(
+  miembros: Miembro[],
+  campo: CampoOrden,
+  anio: number,
+  opciones: OpcionesPdf = {},
+  nombre = '',
+) {
+  const { doc } = await generarPdf(miembros, campo, anio, opciones)
+  doc.save(nombreArchivoPdf(nombre, nombreAutomatico(anio, campo)))
 }
