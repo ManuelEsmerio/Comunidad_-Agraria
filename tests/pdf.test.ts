@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { generarPdf, HOJAS, nombreSegun, TAMANOS_DEFECTO, type Hoja } from '../src/lib/pdf.ts'
+import { generarPdf, HOJAS, nombreArchivoPdf, nombreAutomatico, nombreSegun, TAMANOS_DEFECTO, type Hoja } from '../src/lib/pdf.ts'
 import type { Miembro } from '../src/types.ts'
 
 const fila: Miembro = {
@@ -50,4 +50,18 @@ test('una fila de varias líneas no se corta entre dos hojas', async () => {
   assert.ok(paginas > 1)
   const paginasPdf = (doc.internal as unknown as { pages: string[][] }).pages.slice(1).map((p) => p.join('\n'))
   for (const p of paginasPdf) assert.equal(p.split('(Prolongación').length, p.split('#1234').length)
+})
+
+test('nombre del archivo: el escrito, siempre con una sola terminación .pdf', () => {
+  assert.equal(nombreArchivoPdf('Padrón enero', 'auto'), 'Padrón enero.pdf')
+  assert.equal(nombreArchivoPdf('  lista.PDF ', 'auto'), 'lista.pdf')
+})
+
+test('nombre del archivo: vacío usa el automático y se quitan los caracteres no permitidos', () => {
+  const auto = nombreAutomatico(2026, 'apellido_paterno')
+  assert.equal(auto, 'usuarios-agua-2026-apellido-paterno')
+  assert.equal(nombreArchivoPdf('', auto), `${auto}.pdf`)
+  assert.equal(nombreArchivoPdf(' .pdf', auto), `${auto}.pdf`)
+  assert.equal(nombreArchivoPdf('???', auto), `${auto}.pdf`)
+  assert.equal(nombreArchivoPdf('Padrón 29/12/2026: final', auto), 'Padrón 29-12-2026- final.pdf')
 })
