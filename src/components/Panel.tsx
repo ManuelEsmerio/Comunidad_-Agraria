@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Miembro, MiembroInput } from '../types'
+import type { Miembro, MiembroInput, Persona } from '../types'
 import { useMiembros } from '../hooks/useMiembros'
-import { claveDomicilio, nombreCompleto, normalizar, tieneNumero } from '../lib/text'
+import { agregarPersonas, claveDomicilio, clavePersona, nombresCompletos, personasDe, tieneNumero } from '../lib/text'
 import { MiembroForm } from './MiembroForm'
 import { MiembrosTabla } from './MiembrosTabla'
 import { Modal } from './Modal'
@@ -15,6 +15,9 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
   const { miembros, cargando, error, recargar, crear, actualizar, eliminar } = useMiembros(true)
   const avisar = useToast()
   const [editando, setEditando] = useState<Miembro | null>(null)
+  // La edición abierta viene de "Agregar a este renglón": al guardar se vacía la captura.
+  const [desdeCaptura, setDesdeCaptura] = useState(false)
+  const [captura, setCaptura] = useState(0)
   const [borrando, setBorrando] = useState<Miembro | null>(null)
   const [exportando, setExportando] = useState(false)
   const [resaltadoId, setResaltadoId] = useState<number | null>(null)
@@ -31,11 +34,22 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
     try {
       const m = await crear(datos)
       setResaltadoId(m.id)
-      avisar(`${nombreCompleto(m)} registrado`)
+      avisar(`${nombresCompletos(m)} registrado`)
     } catch (e) {
       avisar((e as Error).message, 'error')
       throw e
     }
+  }
+
+  const cerrarEdicion = () => {
+    setEditando(null)
+    setDesdeCaptura(false)
+  }
+
+  /** Abre el renglón existente con las personas capturadas ya añadidas, para revisar y guardar. */
+  const agregarARenglon = (m: Miembro, personas: Persona[]) => {
+    setDesdeCaptura(true)
+    setEditando({ ...m, otras_personas: agregarPersonas(m, personas) })
   }
 
   const guardarEdicion = async (datos: MiembroInput) => {
@@ -43,7 +57,8 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
     try {
       await actualizar(editando.id, datos)
       setResaltadoId(editando.id)
-      setEditando(null)
+      if (desdeCaptura) setCaptura((n) => n + 1)
+      cerrarEdicion()
       avisar('Cambios guardados')
     } catch (e) {
       avisar((e as Error).message, 'error')
@@ -60,19 +75,17 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
     }
   }
 
-  /** ¿Hay otra fila (distinta de `excluir`) con el mismo nombre completo? */
-  const nombreExiste = (d: Pick<MiembroInput, 'nombre' | 'apellido_paterno' | 'apellido_materno'>, excluir?: number) => {
-    const clave = normalizar(nombreCompleto(d))
-    return miembros.some((m) => m.id !== excluir && normalizar(nombreCompleto(m)) === clave)
+  /** ¿Alguna de estas personas aparece en otra fila (distinta de `excluir`)? */
+  const nombreExiste = (personas: Persona[], excluir?: number) => {
+    const claves = new Set(personas.map(clavePersona))
+    return miembros.some((m) => m.id !== excluir && personasDe(m).some((p) => claves.has(clavePersona(p))))
   }
 
   /** Solo se avisa en domicilios con número; las calles de rancho sin numerar se repiten legítimamente. */
   const domicilioOcupadoPor = (domicilio: string, excluir?: number) => {
     if (!tieneNumero(domicilio)) return []
     const clave = claveDomicilio(domicilio)
-    return miembros
-      .filter((m) => m.id !== excluir && m.domicilio && claveDomicilio(m.domicilio) === clave)
-      .map((m) => nombreCompleto(m))
+    return miembros.filter((m) => m.id !== excluir && m.domicilio && claveDomicilio(m.domicilio) === clave)
   }
 
   // Referencias estables para que las filas memorizadas no se vuelvan a pintar.
@@ -120,7 +133,15 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
               <p className="text-sm text-stone-500">Se guarda para todo el comité</p>
             </div>
           </div>
-          <MiembroForm textoBoton="Guardar" onGuardar={guardarNuevo} nombreExiste={(d) => nombreExiste(d)} domicilioOcupadoPor={(d) => domicilioOcupadoPor(d)} reiniciar />
+          <MiembroForm
+            key={captura}
+            textoBoton="Guardar"
+            onGuardar={guardarNuevo}
+            nombreExiste={(p) => nombreExiste(p)}
+            domicilioOcupadoPor={(d) => domicilioOcupadoPor(d)}
+            onAgregarA={agregarARenglon}
+            reiniciar
+          />
         </section>
 
         <div className="min-w-0">
@@ -141,16 +162,16 @@ export function Panel({ session, onSalir }: { session: Session; onSalir: () => v
         </div>
       </main>
 
-      <Modal abierto={editando !== null} onCerrar={() => setEditando(null)} titulo="Editar registro" ancho="lg">
+      <Modal abierto={editando !== null} onCerrar={cerrarEdicion} titulo="Editar registro" ancho="lg">
         {editando && (
           <MiembroForm
             key={editando.id}
             inicial={editando}
-            nombreExiste={(d) => nombreExiste(d, editando.id)}
+            nombreExiste={(p) => nombreExiste(p, editando.id)}
             domicilioOcupadoPor={(d) => domicilioOcupadoPor(d, editando.id)}
             textoBoton="Guardar cambios"
             onGuardar={guardarEdicion}
-            onCancelar={() => setEditando(null)}
+            onCancelar={cerrarEdicion}
           />
         )}
       </Modal>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Miembro } from '../types'
-import { nombreCompleto } from '../lib/text'
+import { nombresCompletos } from '../lib/text'
 import { Modal } from './Modal'
 import { IconoAlerta, Spinner } from './Icons'
 
@@ -30,7 +30,7 @@ export function ConfirmDialog({ miembro, onCerrar, onConfirmar }: Props) {
           <IconoAlerta />
         </span>
         <p className="text-sm text-stone-600">
-          Se eliminará a <strong className="text-stone-900">{miembro && nombreCompleto(miembro)}</strong> del
+          Se eliminará a <strong className="text-stone-900">{miembro && nombresCompletos(miembro)}</strong> del
           padrón. Esta acción no se puede deshacer.
         </p>
       </div>
